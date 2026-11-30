@@ -1,0 +1,1 @@
+window.FB_CONFIG={apiKey:"AIzaSyAA7QqjcP4WMj0jBCPQ0fPUOnuqV1o1MAs",authDomain:"kalekale.firebaseapp.com",projectId:"kalekale",storageBucket:"kalekale.firebasestorage.app",messagingSenderId:"928283122187",appId:"1:928283122187:web:3fe78364c001b2f272050e",email:"kale@kale.com"};
