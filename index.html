@@ -577,7 +577,7 @@ function renderBanner(){
   let h='';
   if(S.noDb) h=S.web?'<div class="bn bad">Veritabanına bağlanılamadı'+(S.webErr?' ('+esc(S.webErr)+')':'')+'. İnterneti kontrol edip sayfayı yenileyin.</div>':'<div class="bn bad">Ortak veri alanına bağlanılamadı. Sayfayı Claude hesabınızla giriş yaparak açın.</div>';
   else if(S.err) h='<div class="bn bad">Veri okunamadı ('+esc(S.err)+'). Sayfayı kapatıp yeniden açın.</div>';
-  else if(S.slow&&!S.synced) h='<div class="bn">Veriye henüz ulaşılamadı. İnternet bağlantınızı kontrol edin; gelince kendiliğinden yüklenir.</div>';
+  else if(S.slow&&!S.synced) h='<div class="bn">Veriye henüz ulaşılamadı'+(S.probe?' ('+esc(S.probe)+')':'')+'. İnternet bağlantınızı kontrol edin; gelince kendiliğinden yüklenir.</div>';
   else if(!S.canWrite) h='<div class="bn">Bu hesapta yalnızca görüntüleme izni var; kayıt ekleyemez veya değiştiremezsiniz.</div>';
   $('#banner').innerHTML=h;
 }
@@ -2429,6 +2429,7 @@ async function connectWeb(){
   const cfg=window.FB_CONFIG; if(!cfg||!window.firebase) throw new Error('ayar dosyası yok');
   const fb=window.firebase; if(!fb.apps.length) fb.initializeApp(cfg);
   const auth=fb.auth(), db=fb.firestore();
+  try{ db.settings({experimentalAutoDetectLongPolling:true,experimentalForceLongPolling:!!window.Capacitor,merge:true}); }catch(e){}
   if(cfg.emulator){ auth.useEmulator('http://'+cfg.emulator+':9099',{disableWarnings:true}); db.useEmulator(cfg.emulator,8080); }
   try{ await db.enablePersistence({synchronizeTabs:true}); }catch(e){}
   await new Promise(r=>{ const off=auth.onAuthStateChanged(()=>{ off(); r(); }); });
@@ -2449,7 +2450,7 @@ async function connectWeb(){
 }
 async function init(){
   renderHeader(); renderBanner(); renderTabs(); renderFab(); buildTab();
-  const timer=setTimeout(()=>{ if(!S.synced){ S.slow=true; renderBanner(); } },10000);
+  const timer=setTimeout(()=>{ if(!S.synced){ S.slow=true; renderBanner(); if(S.db) S.db.doc('settings/main').get({source:'server'}).then(()=>{ S.probe=''; renderBanner(); }).catch(e=>{ S.probe=(e&&(e.code||e.message))||'hata'; renderBanner(); }); } },10000);
   const cl=window.claude;
   if(cl&&cl.use){
     try{ S.db=await cl.use('db'); }catch(e){ S.db=null; }
