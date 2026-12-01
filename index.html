@@ -2451,7 +2451,8 @@ async function connectWeb(){
 }
 async function init(){
   renderHeader(); renderBanner(); renderTabs(); renderFab(); buildTab();
-  const timer=setTimeout(()=>{ if(!S.synced){ S.slow=true; renderBanner(); if(S.db) S.db.doc('settings/main').get({source:'server'}).then(()=>{ S.probe=''; renderBanner(); }).catch(e=>{ S.probe=(e&&(e.code||e.message))||'hata'; renderBanner(); }); } },10000);
+  const timer=setTimeout(()=>{ if(!S.synced){ S.slow=true; renderBanner(); if(S.web&&window.firebase&&firebase.auth().currentUser) firebase.auth().currentUser.getIdToken(true).catch(e=>{ const c=(e&&e.code)||''; S.probe=c||'giriş'; renderBanner(); if(/user-token-expired|user-not-found|user-disabled|invalid-user-token|invalid-credential|invalid-refresh-token/.test(c)){ toast('Giriş geçersiz oldu, yeniden giriş yapın',true); firebase.auth().signOut().finally(()=>setTimeout(()=>location.reload(),900)); } });
+    if(S.db) S.db.doc('settings/main').get({source:'server'}).then(()=>{ S.probe=''; renderBanner(); }).catch(e=>{ S.probe=(e&&(e.code||e.message))||'hata'; renderBanner(); }); } },10000);
   const cl=window.claude;
   if(cl&&cl.use){
     try{ S.db=await cl.use('db'); }catch(e){ S.db=null; }
