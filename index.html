@@ -577,7 +577,7 @@ function renderBanner(){
   let h='';
   if(S.noDb) h=S.web?'<div class="bn bad">Veritabanına bağlanılamadı'+(S.webErr?' ('+esc(S.webErr)+')':'')+'. İnterneti kontrol edip sayfayı yenileyin.</div>':'<div class="bn bad">Ortak veri alanına bağlanılamadı. Sayfayı Claude hesabınızla giriş yaparak açın.</div>';
   else if(S.err) h='<div class="bn bad">Veri okunamadı ('+esc(S.err)+'). Sayfayı kapatıp yeniden açın.</div>';
-  else if(S.slow&&!S.synced) h='<div class="bn">Veriye henüz ulaşılamadı'+(S.probe?' ('+esc(S.probe)+')':'')+'. İnternet bağlantınızı kontrol edin; gelince kendiliğinden yüklenir.</div>';
+  else if(S.slow&&!S.synced) h='<div class="bn">Veriye henüz ulaşılamadı'+(S.probe?' ('+esc(S.probe)+')':'')+'. İnternet bağlantınızı kontrol edin; gelince kendiliğinden yüklenir. <button class="btn ghost" style="margin-top:8px" data-act="reload">Yeniden dene</button></div>';
   else if(!S.canWrite) h='<div class="bn">Bu hesapta yalnızca görüntüleme izni var; kayıt ekleyemez veya değiştiremezsiniz.</div>';
   $('#banner').innerHTML=h;
 }
@@ -2356,6 +2356,7 @@ ACT.tab=d=>{ S.tab=d.tab; buildTab(); renderTabs(); renderFab(); window.scrollTo
 ACT.fab=()=>{ if(S.tab==='orders') openOrderForm(); else if(S.tab==='customers') openCustomerForm(null,S.ckind); else if(S.tab==='stock') openProductForm(); else if(S.tab==='price') openQuoteForm(null,null); };
 ACT.ofilter=d=>{ S.ofilter=d.v; renderOChips(); renderOList(); };
 ACT.sfilter=d=>{ S.sfilter=d.v; S.scat=60; renderSChips(); renderSList(); };
+ACT.reload=()=>{ location.reload(); };
 ACT.scatMore=()=>{ S.scat+=60; renderSList(); };
 ACT.catOpen=d=>{ S.tab='scan'; buildTab(); renderTabs(); renderFab(); const i=$('#manualCode'); if(i) i.value=d.key; doLookup(d.key); window.scrollTo(0,0); };
 ACT.closeSheet=()=>closeSheet();
@@ -2429,9 +2430,9 @@ async function connectWeb(){
   const cfg=window.FB_CONFIG; if(!cfg||!window.firebase) throw new Error('ayar dosyası yok');
   const fb=window.firebase; if(!fb.apps.length) fb.initializeApp(cfg);
   const auth=fb.auth(), db=fb.firestore();
-  try{ db.settings({experimentalAutoDetectLongPolling:true,experimentalForceLongPolling:!!window.Capacitor,merge:true}); }catch(e){}
+  try{ db.settings({experimentalForceLongPolling:true,experimentalAutoDetectLongPolling:false,merge:true}); }catch(e){ console.warn('fb settings',e); }
   if(cfg.emulator){ auth.useEmulator('http://'+cfg.emulator+':9099',{disableWarnings:true}); db.useEmulator(cfg.emulator,8080); }
-  try{ await db.enablePersistence({synchronizeTabs:true}); }catch(e){}
+  try{ await Promise.race([db.enablePersistence({synchronizeTabs:true}),new Promise(r=>setTimeout(r,4000))]); }catch(e){}
   await new Promise(r=>{ const off=auth.onAuthStateChanged(()=>{ off(); r(); }); });
   let name=''; try{ name=localStorage.getItem('kk_name')||''; }catch(e){}
   let msg='', mail='';
