@@ -577,7 +577,7 @@ function renderBanner(){
   let h='';
   if(S.noDb) h=S.web?'<div class="bn bad">Veritabanına bağlanılamadı'+(S.webErr?' ('+esc(S.webErr)+')':'')+'. İnterneti kontrol edip sayfayı yenileyin.</div>':'<div class="bn bad">Ortak veri alanına bağlanılamadı. Sayfayı Claude hesabınızla giriş yaparak açın.</div>';
   else if(S.err) h='<div class="bn bad">Veri okunamadı ('+esc(S.err)+'). Sayfayı kapatıp yeniden açın.</div>';
-  else if(S.slow&&!S.synced) h='<div class="bn">Veriye henüz ulaşılamadı'+(S.probe?' ('+esc(S.probe)+')':'')+'. İnternet bağlantınızı kontrol edin; gelince kendiliğinden yüklenir. <button class="btn ghost" style="margin-top:8px" data-act="reload">Yeniden dene</button></div>';
+  else if(S.slow&&!S.synced) h='<div class="bn">Veriye henüz ulaşılamadı'+(S.probe?' ('+esc(S.probe)+')':'')+'. İnternet bağlantınızı kontrol edin; gelince kendiliğinden yüklenir. <button class="btn ghost" style="margin-top:8px" data-act="reload">Yeniden dene</button> <button class="btn ghost" style="margin-top:8px" data-act="diag">Denetle</button></div>';
   else if(!S.canWrite) h='<div class="bn">Bu hesapta yalnızca görüntüleme izni var; kayıt ekleyemez veya değiştiremezsiniz.</div>';
   $('#banner').innerHTML=h;
 }
@@ -1780,7 +1780,7 @@ function settingsShell(){
    +'<div style="margin-top:8px"><button class="btn primary" style="width:100%" data-act="saveSettings">Kaydet</button></div></div>'
    +'<div class="sec">Dışa aktar</div>'
    +'<div class="box" style="padding:14px"><div class="hint" style="padding-top:0">Excel veya WhatsApp\'a yapıştırabilmeniz için kopyalar.</div><div class="actions" style="margin-top:6px"><button class="link-btn" data-act="copyStock">Stok listesini kopyala</button></div></div>'
-   +(S.web?'<div class="sec">Yedek ve giriş</div><div class="box" style="padding:14px"><div class="hint" style="padding-top:0">Tüm müşteri, ürün ve sipariş bilgilerini bir dosyaya indirir ya da daha önce indirilen dosyadan geri yükler.</div><div class="actions" style="margin-top:6px"><button class="link-btn" data-act="backup">Yedek dosyası indir</button><button class="link-btn" data-act="seed">Hazır verileri yükle</button><label class="link-btn" style="position:relative;cursor:pointer">Yedekten yükle<input type="file" accept=".json,application/json" class="vh" data-ch="restore" aria-label="Yedek dosyası seç"></label><button class="link-btn red" data-act="logout">Çıkış yap</button></div></div>':'')
+   +(S.web?'<div class="sec">Yedek ve giriş</div><div class="box" style="padding:14px"><div class="hint" style="padding-top:0">Tüm müşteri, ürün ve sipariş bilgilerini bir dosyaya indirir ya da daha önce indirilen dosyadan geri yükler.</div><div class="actions" style="margin-top:6px"><button class="link-btn" data-act="backup">Yedek dosyası indir</button><button class="link-btn" data-act="seed">Hazır verileri yükle</button><button class="link-btn" data-act="diag">Bağlantıyı denetle</button><label class="link-btn" style="position:relative;cursor:pointer">Yedekten yükle<input type="file" accept=".json,application/json" class="vh" data-ch="restore" aria-label="Yedek dosyası seç"></label><button class="link-btn red" data-act="logout">Çıkış yap</button></div></div>':'')
    +'<div class="sec">Bilgi</div>'
    +'<div class="box" style="padding:14px"><div class="hint" style="padding:0">Ürün: <b>'+S.products.length+'</b> · Sipariş: <b>'+S.orders.length+'</b> · Fiyat teklifi: <b>'+S.quotes.length+'</b><br>Bu uygulamadaki bilgiler, sayfaya erişimi olan tüm çalışanlar arasında ortaktır.</div></div></div>';
 }
@@ -2357,6 +2357,20 @@ ACT.fab=()=>{ if(S.tab==='orders') openOrderForm(); else if(S.tab==='customers')
 ACT.ofilter=d=>{ S.ofilter=d.v; renderOChips(); renderOList(); };
 ACT.sfilter=d=>{ S.sfilter=d.v; S.scat=60; renderSChips(); renderSList(); };
 ACT.reload=()=>{ location.reload(); };
+ACT.diag=()=>{ connTest(); };
+ACT.diagClose=()=>{ const e=document.getElementById('diagBox'); if(e) e.remove(); };
+async function connTest(){
+  let box=document.getElementById('diagBox');
+  if(!box){ document.body.insertAdjacentHTML('beforeend','<div id="diagBox" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.88);color:#e6edf3;padding:20px;overflow:auto;font:15px/1.6 system-ui"><b style="font-size:18px">Bağlantı denetimi</b><pre id="diagOut" style="white-space:pre-wrap;margin:14px 0;font:14px/1.7 ui-monospace,monospace"></pre><button class="btn" data-act="diagClose">Kapat</button></div>'); }
+  const out=[], pre=document.getElementById('diagOut'); const add=(k,v)=>{ out.push(k+': '+v); pre.textContent=out.join('\n'); };
+  const cfg=window.FB_CONFIG||{}, fb=window.firebase, u=fb&&fb.auth().currentUser;
+  add('uygulama',window.Capacitor?'APK':'tarayıcı'); add('internet',navigator.onLine?'var':'yok'); add('kullanıcı',u?u.email:'YOK');
+  try{ await Promise.race([fetch('https://firestore.googleapis.com/',{mode:'no-cors'}),new Promise((_,no)=>setTimeout(()=>no(new Error('zaman')),8000))]); add('firestore adresi','ulaşıldı'); }catch(e){ add('firestore adresi','ULAŞILAMADI '+(e&&e.message)); }
+  let tok=''; try{ tok=await u.getIdToken(true); add('giriş anahtarı','tamam'); }catch(e){ add('giriş anahtarı','HATA '+((e&&(e.code||e.message))||'')); }
+  if(tok){ try{ const r=await Promise.race([fetch('https://firestore.googleapis.com/v1/projects/'+cfg.projectId+'/databases/(default)/documents/settings/main',{headers:{Authorization:'Bearer '+tok}}),new Promise((_,no)=>setTimeout(()=>no(new Error('zaman aşımı')),10000))]); const j=await r.json().catch(()=>({})); add('REST okuma',r.status+' '+((j.error&&j.error.status)||'tamam')); }catch(e){ add('REST okuma','HATA '+((e&&e.message)||'')); } }
+  try{ await Promise.race([S.db.doc('settings/main').get({source:'server'}),new Promise((_,no)=>setTimeout(()=>no(new Error('zaman aşımı 10 sn')),10000))]); add('SDK okuma','tamam'); }catch(e){ add('SDK okuma','HATA '+((e&&(e.code||e.message))||'')); }
+  add('bitti','ekran görüntüsünü gönderin');
+}
 ACT.scatMore=()=>{ S.scat+=60; renderSList(); };
 ACT.catOpen=d=>{ S.tab='scan'; buildTab(); renderTabs(); renderFab(); const i=$('#manualCode'); if(i) i.value=d.key; doLookup(d.key); window.scrollTo(0,0); };
 ACT.closeSheet=()=>closeSheet();
@@ -2430,7 +2444,7 @@ async function connectWeb(){
   const cfg=window.FB_CONFIG; if(!cfg||!window.firebase) throw new Error('ayar dosyası yok');
   const fb=window.firebase; if(!fb.apps.length) fb.initializeApp(cfg);
   const auth=fb.auth(), db=fb.firestore();
-  try{ db.settings({experimentalForceLongPolling:true,experimentalAutoDetectLongPolling:false,merge:true}); }catch(e){ console.warn('fb settings',e); }
+  try{ db.settings({experimentalForceLongPolling:true,experimentalAutoDetectLongPolling:false,useFetchStreams:false,merge:true}); }catch(e){ console.warn('fb settings',e); }
   if(cfg.emulator){ auth.useEmulator('http://'+cfg.emulator+':9099',{disableWarnings:true}); db.useEmulator(cfg.emulator,8080); }
   try{ await Promise.race([db.enablePersistence({synchronizeTabs:true}),new Promise(r=>setTimeout(r,4000))]); }catch(e){}
   await new Promise(r=>{ const off=auth.onAuthStateChanged(()=>{ off(); r(); }); });
