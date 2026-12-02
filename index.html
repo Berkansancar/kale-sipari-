@@ -2394,10 +2394,19 @@ document.addEventListener('input',e=>{
 });
 
 /* ---------- veri bağlantısı ---------- */
+function markSynced(){
+  if(S.synced) return;
+  S.synced=true; S.slow=false; S.probe='';
+  try{ renderHeader(); renderBanner(); }catch(e){}
+  scheduleRender();
+}
+function listen(ref,fn){
+  return S.web ? ref.onSnapshot({includeMetadataChanges:true},fn,onErr) : ref.onSnapshot(fn,onErr);
+}
 function onData(name,snap){
   S[name]=snap.docs.map(d=>Object.assign({id:d.id},d.data()));
   S.loaded[name]=true;
-  if(!snap.metadata.fromCache) S.synced=true;
+  if(!snap.metadata.fromCache) markSynced();
   scheduleRender(); resolveNames();
 }
 function onErr(e){ S.err=(e&&e.code)||'hata'; scheduleRender(); }
@@ -2466,7 +2475,7 @@ async function connectWeb(){
 async function init(){
   renderHeader(); renderBanner(); renderTabs(); renderFab(); buildTab();
   const timer=setTimeout(()=>{ if(!S.synced){ S.slow=true; renderBanner(); if(S.web&&window.firebase&&firebase.auth().currentUser) firebase.auth().currentUser.getIdToken(true).catch(e=>{ const c=(e&&e.code)||''; S.probe=c||'giriş'; renderBanner(); if(/user-token-expired|user-not-found|user-disabled|invalid-user-token|invalid-credential|invalid-refresh-token/.test(c)){ toast('Giriş geçersiz oldu, yeniden giriş yapın',true); firebase.auth().signOut().finally(()=>setTimeout(()=>location.reload(),900)); } });
-    if(S.db) S.db.doc('settings/main').get({source:'server'}).then(()=>{ S.probe=''; renderBanner(); }).catch(e=>{ S.probe=(e&&(e.code||e.message))||'hata'; renderBanner(); }); } },10000);
+    if(S.db) S.db.doc('settings/main').get({source:'server'}).then(()=>{ S.probe=''; markSynced(); renderBanner(); }).catch(e=>{ S.probe=(e&&(e.code||e.message))||'hata'; renderBanner(); }); } },10000);
   const cl=window.claude;
   if(cl&&cl.use){
     try{ S.db=await cl.use('db'); }catch(e){ S.db=null; }
@@ -2481,25 +2490,29 @@ async function init(){
     try{ const cw=await S.user.can('data.write'); S.canWrite=(cw!==false); }catch(e){}
   }
   renderAll();
-  S.db.collection('products').onSnapshot(s=>onData('products',s),onErr);
-  S.db.collection('quotes').onSnapshot(s=>onData('quotes',s),onErr);
-  S.db.collection('orders').onSnapshot(s=>onData('orders',s),onErr);
-  S.db.collection('customers').onSnapshot(s=>onData('customers',s),onErr);
-  S.db.collection('photos').onSnapshot(s=>{
+  listen(S.db.collection('products'),s=>onData('products',s));
+  listen(S.db.collection('quotes'),s=>onData('quotes',s));
+  listen(S.db.collection('orders'),s=>onData('orders',s));
+  listen(S.db.collection('customers'),s=>onData('customers',s));
+  listen(S.db.collection('photos'),s=>{
     const m={}; s.docs.forEach(d=>{ const x=d.data(); if(x&&x.img) m[d.id]=x.img; });
     S.photos=m; reHydratePhotos();
-  },onErr);
-  S.db.doc('settings/main').onSnapshot(snap=>{
+  });
+  listen(S.db.doc('settings/main'),snap=>{
     if(snap.exists){
       const d=snap.data(), m=Number(d.margin), v=Number(d.vat), dc=Number(d.discount);
       S.settings={margin:isFinite(m)?m:20,vat:isFinite(v)?v:20,discount:isFinite(dc)?dc:0,start:String(d.start||'')};
     }
-    S.loaded.settings=true; if(!snap.metadata.fromCache) S.synced=true;
+    S.loaded.settings=true; if(!snap.metadata.fromCache) markSynced();
     scheduleRender();
-  },onErr);
+  });
   resolveNames();
   seedWatch();
-  if(S.web) publishCatKey();
+  if(S.web){
+    const probe=()=>S.db.doc('settings/main').get({source:'server'}).then(()=>markSynced()).catch(()=>{});
+    probe(); setTimeout(()=>{ if(!S.synced) probe(); },8000);
+    publishCatKey();
+  }
 }
 async function publishCatKey(){
   try{
