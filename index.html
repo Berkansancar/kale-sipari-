@@ -225,6 +225,13 @@ textarea.copybox{width:100%;min-height:200px;padding:12px;border-radius:12px;bor
 /* ---------- tara (barkod / QR) ---------- */
 .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
 .scanbtn{position:relative;display:flex;align-items:center;gap:14px;width:100%;padding:18px 16px;border-radius:18px;background:var(--brand);color:var(--brand-ink);box-shadow:var(--shadow);cursor:pointer;overflow:hidden}
+.scanbtn{border:0;font:inherit;text-align:left}
+.scanbtn.alt{margin-top:10px;background:var(--card,#fff);color:var(--brand);border:2px solid var(--brand);box-shadow:none}
+.liveov{position:fixed;inset:0;z-index:99999;background:#000;overflow:hidden}
+.liveov video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.livebox{position:absolute;left:50%;top:42%;width:80%;max-width:440px;height:30%;transform:translate(-50%,-50%);border:3px solid #fff;border-radius:16px;box-shadow:0 0 0 100vmax rgba(0,0,0,.5)}
+.livemsg{position:absolute;left:0;right:0;bottom:96px;text-align:center;color:#fff;font-weight:600;padding:0 18px;text-shadow:0 1px 4px #000}
+.livex{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);min-width:180px}
 .scanbtn svg{width:36px;height:36px;flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .scanbtn b{display:block;font-size:18px}
 .scanbtn small{color:inherit;opacity:.85;display:block;margin-top:2px}
@@ -1520,13 +1527,14 @@ let zxP=null;
 function loadZX(){
   if(window.ZXing) return Promise.resolve(window.ZXing);
   if(zxP) return zxP;
-  zxP=new Promise((res,rej)=>{
+  const add=src=>new Promise((res,rej)=>{
     const sc=document.createElement('script');
-    sc.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+    sc.src=src;
     sc.onload=()=>window.ZXing?res(window.ZXing):rej(new Error('zx'));
-    sc.onerror=()=>{ zxP=null; rej(new Error('zx')); };
+    sc.onerror=()=>rej(new Error('zx'));
     document.head.appendChild(sc);
   });
+  zxP=add('zxing.min.js').catch(()=>add('https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js')).catch(e=>{ zxP=null; throw e; });
   return zxP;
 }
 async function loadImg(file){
@@ -1597,6 +1605,67 @@ async function onPhoto(file){
     handleDecoded(txt);
   }catch(e){ console.error(e); S.scan={status:'fail',err:true}; refreshScan(); }
 }
+/* --- canlı kamera ile okuma --- */
+let live=null;
+function liveStop(){
+  if(!live) return;
+  const L=live; live=null;
+  clearTimeout(L.t);
+  try{ if(L.stream) L.stream.getTracks().forEach(t=>t.stop()); }catch(e){}
+  if(L.ov&&L.ov.parentNode) L.ov.parentNode.removeChild(L.ov);
+}
+async function liveStart(){
+  if(live) return;
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){ toast('Bu telefonda canlı kamera açılamadı. "Barkodu fotoğrafla" düğmesini kullanın.',true); return; }
+  const ov=document.createElement('div'); ov.className='liveov';
+  ov.innerHTML='<video playsinline muted autoplay></video><div class="livebox"></div><div class="livemsg" id="liveMsg">Barkodu veya QR kodu çerçeveye alın</div><button type="button" class="btn primary livex" data-act="liveStop">Kapat</button>';
+  document.body.appendChild(ov);
+  const L=live={ov,stream:null,t:0,n:0,busy:false};
+  let ZX=null;
+  try{
+    L.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+    if(live!==L){ L.stream.getTracks().forEach(t=>t.stop()); return; }
+    const v=ov.querySelector('video'); v.srcObject=L.stream; v.setAttribute('playsinline',''); v.muted=true;
+    try{ await v.play(); }catch(e){}
+    try{ ZX=await loadZX(); }catch(e){ ZX=null; }
+    let det=null;
+    try{
+      if('BarcodeDetector' in window){
+        let fm=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'];
+        if(window.BarcodeDetector.getSupportedFormats){ const sup=await window.BarcodeDetector.getSupportedFormats(); fm=fm.filter(x=>sup.indexOf(x)>-1); }
+        if(fm.length) det=new window.BarcodeDetector({formats:fm});
+      }
+    }catch(e){ det=null; }
+    if(!ZX&&!det){ toast('Okuyucu yüklenemedi. İnternete bağlanıp tekrar deneyin.',true); liveStop(); return; }
+    const okText=t=>{ t=String(t||'').trim(); if(!t) return null; if(/^\d+$/.test(t)) return eanOk(t)?t:null; return t; };
+    const tick=async()=>{
+      if(live!==L) return;
+      if(!L.busy&&v.videoWidth>0){
+        L.busy=true; let hit=null;
+        try{
+          if(det){ const r=await det.detect(v); hit=(r.map(x=>okText(x.rawValue)).find(Boolean))||null; }
+          if(!hit&&ZX){
+            L.n++;
+            const W=v.videoWidth,H=v.videoHeight;
+            const cv=drawTo(v,W,H,L.n%3===0?1280:900,L.n%2===0?[.1,.2,.8,.6]:null,0);
+            hit=okText(zxDecode(ZX,cv));
+          }
+        }catch(e){}
+        L.busy=false;
+        if(hit&&live===L){ try{ if(navigator.vibrate) navigator.vibrate(60); }catch(e){} liveStop(); handleDecoded(hit); return; }
+      }
+      if(live===L) L.t=setTimeout(tick,det?120:180);
+    };
+    tick();
+  }catch(e){
+    console.error(e);
+    liveStop();
+    const nm=e&&e.name;
+    toast(nm==='NotAllowedError'||nm==='SecurityError'?'Kamera izni verilmedi. Telefon ayarlarından uygulamaya kamera izni verin.':'Kamera açılamadı. "Barkodu fotoğrafla" düğmesini kullanın.',true);
+  }
+}
+ACT.liveStart=()=>{ liveStart(); };
+ACT.liveStop=()=>{ liveStop(); };
 function handleDecoded(text){
   const t=String(text||'').trim(), flat=t.replace(/\s/g,'');
   if(/^\d{7,14}$/.test(flat)) return doLookup(flat);
@@ -1650,7 +1719,8 @@ async function runNameSearch(){
 /* --- ekran --- */
 function scanShell(){
   return '<div class="scanwrap">'
-    +'<label class="scanbtn"><svg viewBox="0 0 24 24" aria-hidden="true">'+ICON.scan+'</svg><span><b>Barkodu fotoğrafla</b><small>Kamera açılır; barkodu yakından, düz ve net çekin</small></span>'
+    +'<button type="button" class="scanbtn" data-act="liveStart"><svg viewBox="0 0 24 24" aria-hidden="true">'+ICON.scan+'</svg><span><b>Kamerayla tara</b><small>Barkod veya QR kodu kameraya tutun, kendiliğinden okur</small></span></button>'
+    +'<label class="scanbtn alt"><svg viewBox="0 0 24 24" aria-hidden="true">'+ICON.scan+'</svg><span><b>Barkodu fotoğrafla</b><small>Kamera açılır; barkodu yakından, düz ve net çekin</small></span>'
     +'<input type="file" accept="image/*" capture="environment" data-ch="scanFile" aria-label="Barkodu fotoğrafla"></label>'
     +'<div class="hint">Telefonda hazır bir fotoğraf varsa <label class="link-btn" style="display:inline;position:relative">galeriden seçin<input type="file" accept="image/*" data-ch="scanFile" class="vh"></label></div>'
     +'<div class="inrow"><input id="manualCode" type="text" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="Barkod numarasını yazın" aria-label="Barkod numarası"><button class="btn primary" data-act="manualLookup">Ara</button></div>'
