@@ -1558,13 +1558,14 @@ function drawTo(src,W,H,max,crop,rot){
 function zxDecode(ZX,cv){
   const hints=new Map();
   hints.set(ZX.DecodeHintType.TRY_HARDER,true);
-  hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS,[ZX.BarcodeFormat.EAN_13,ZX.BarcodeFormat.EAN_8,ZX.BarcodeFormat.UPC_A,ZX.BarcodeFormat.UPC_E,ZX.BarcodeFormat.CODE_128,ZX.BarcodeFormat.CODE_39,ZX.BarcodeFormat.ITF,ZX.BarcodeFormat.QR_CODE]);
+  hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS,[ZX.BarcodeFormat.EAN_13,ZX.BarcodeFormat.EAN_8,ZX.BarcodeFormat.UPC_A,ZX.BarcodeFormat.UPC_E,ZX.BarcodeFormat.CODE_128,ZX.BarcodeFormat.CODE_39,ZX.BarcodeFormat.ITF,ZX.BarcodeFormat.QR_CODE,ZX.BarcodeFormat.DATA_MATRIX,ZX.BarcodeFormat.AZTEC,ZX.BarcodeFormat.PDF_417]);
   const reader=new ZX.MultiFormatReader(); reader.setHints(hints);
   const src=new ZX.HTMLCanvasElementLuminanceSource(cv);
   const bins=[ZX.HybridBinarizer,ZX.GlobalHistogramBinarizer];
-  for(let i=0;i<bins.length;i++){
+  const srcs=[src]; try{ srcs.push(src.invert()); }catch(e){}
+  for(let i=0;i<bins.length*srcs.length;i++){
     try{
-      const r=reader.decode(new ZX.BinaryBitmap(new bins[i](src))), t=String(r.getText()||'');
+      const r=reader.decode(new ZX.BinaryBitmap(new bins[i%bins.length](srcs[Math.floor(i/bins.length)]))), t=String(r.getText()||'');
       if(/^\d+$/.test(t)&&[8,12,13,14].indexOf(t.length)<0) continue;
       return t;
     }catch(e){}
@@ -1575,7 +1576,7 @@ async function decodePhoto(file){
   const bmp=await loadImg(file), W=bmp.width||bmp.naturalWidth, H=bmp.height||bmp.naturalHeight;
   try{
     if('BarcodeDetector' in window){
-      let fm=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'];
+      let fm=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code','data_matrix','aztec','pdf417'];
       if(window.BarcodeDetector.getSupportedFormats){ const sup=await window.BarcodeDetector.getSupportedFormats(); fm=fm.filter(x=>sup.indexOf(x)>-1); }
       if(fm.length){
         const res=await new window.BarcodeDetector({formats:fm}).detect(bmp);
@@ -1623,15 +1624,21 @@ async function liveStart(){
   const L=live={ov,stream:null,t:0,n:0,busy:false};
   let ZX=null;
   try{
-    L.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+    L.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
     if(live!==L){ L.stream.getTracks().forEach(t=>t.stop()); return; }
+    try{
+      const tr=L.stream.getVideoTracks()[0], cap=tr.getCapabilities?tr.getCapabilities():{};
+      const adv={};
+      if(cap.focusMode&&cap.focusMode.indexOf('continuous')>-1) adv.focusMode='continuous';
+      if(Object.keys(adv).length) await tr.applyConstraints({advanced:[adv]});
+    }catch(e){}
     const v=ov.querySelector('video'); v.srcObject=L.stream; v.setAttribute('playsinline',''); v.muted=true;
     try{ await v.play(); }catch(e){}
     try{ ZX=await loadZX(); }catch(e){ ZX=null; }
     let det=null;
     try{
       if('BarcodeDetector' in window){
-        let fm=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'];
+        let fm=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code','data_matrix','aztec','pdf417'];
         if(window.BarcodeDetector.getSupportedFormats){ const sup=await window.BarcodeDetector.getSupportedFormats(); fm=fm.filter(x=>sup.indexOf(x)>-1); }
         if(fm.length) det=new window.BarcodeDetector({formats:fm});
       }
@@ -1647,7 +1654,8 @@ async function liveStart(){
           if(!hit&&ZX){
             L.n++;
             const W=v.videoWidth,H=v.videoHeight;
-            const cv=drawTo(v,W,H,L.n%3===0?1280:900,L.n%2===0?[.1,.2,.8,.6]:null,0);
+            const T=[[1400,[.08,.15,.84,.55]],[1000,null],[1400,[.25,.3,.5,.3]],[1800,null]][L.n%4];
+            const cv=drawTo(v,W,H,T[0],T[1],0);
             hit=okText(zxDecode(ZX,cv));
           }
         }catch(e){}
@@ -1665,11 +1673,21 @@ async function liveStart(){
   }
 }
 ACT.liveStart=()=>{ liveStart(); };
+ACT.openRaw=()=>{ const u=S.scan&&S.scan.text; if(u&&/^https?:\/\//i.test(u)) window.open(u,'_blank'); };
 ACT.liveStop=()=>{ liveStop(); };
+function gtinFrom(t){
+  const g14=x=>{ if(!x||!eanOk(x)) return null; return x.length===14&&x[0]==='0'?x.slice(1):x; };
+  let m=t.match(/\/01\/(\d{14})/); if(m&&g14(m[1])) return g14(m[1]);
+  m=t.replace(/^\][A-Za-z]\d/,'').replace(/[()]/g,'').match(/^01(\d{14})/); if(m&&g14(m[1])) return g14(m[1]);
+  m=t.match(/[?&](?:barkod|barcode|ean|gtin|upc|sku)=(\d{8,14})/i); if(m&&eanOk(m[1])) return m[1];
+  const runs=t.match(/\d+/g)||[];
+  for(const r of runs){ if([8,12,13,14].indexOf(r.length)>-1&&eanOk(r)) return g14(r); }
+  return null;
+}
 function handleDecoded(text){
   const t=String(text||'').trim(), flat=t.replace(/\s/g,'');
   if(/^\d{7,14}$/.test(flat)) return doLookup(flat);
-  const good=(t.match(/\d{8,14}/g)||[]).find(eanOk);
+  const good=gtinFrom(t);
   if(good) return doLookup(good);
   S.scan={status:'raw',text:t}; refreshScan();
 }
@@ -1745,7 +1763,7 @@ function scanHTML(){
   if(sc.status==='busy'||sc.status==='loading') return '<div class="card"><span class="spin"></span>'+esc(sc.msg||'Aranıyor…')+'</div>';
   if(sc.status==='fail') return '<div class="card"><div class="name">Barkod okunamadı</div><div class="meta" style="margin-top:6px">Barkodu fotoğrafın ortasına alıp yakından, yatay ve aydınlık çekin; parlama ve gölgeden kaçının. Olmazsa numarayı yukarıdaki kutuya yazın.</div></div>';
   if(sc.status==='error') return '<div class="card"><div class="name">Katalog yüklenemedi</div><div class="meta" style="margin-top:6px">İnternet bağlantınızı kontrol edip tekrar deneyin.</div><div class="actions" style="margin-top:8px"><button class="link-btn" data-act="histPick" data-code="'+esc(sc.code)+'">Tekrar dene</button></div></div>';
-  if(sc.status==='raw') return '<div class="card"><div class="name">Okunan içerik</div><div class="meta" style="margin-top:6px;word-break:break-all">'+esc(sc.text.slice(0,300))+'</div><div class="meta" style="margin-top:6px">İçinde geçerli bir barkod numarası yok. Ürün adıyla aramayı deneyin.</div></div>';
+  if(sc.status==='raw') return '<div class="card"><div class="name">Okunan içerik</div><div class="meta" style="margin-top:6px;word-break:break-all">'+esc(sc.text.slice(0,300))+'</div><div class="meta" style="margin-top:6px">Bu kodun içinde ürün barkodu yok (genelde firmanın sitesine giden bir link). Ürünün çizgili barkodunu okutun ya da adıyla arayın.</div>'+(/^https?:\/\//i.test(sc.text)?'<button type="button" class="btn" style="margin-top:10px" data-act="openRaw">Bağlantıyı aç</button>':'')+'</div>';
   const own=ownOf(sc.code);
   const ownHTML=own?'<div class="ownbox"><div class="row"><b>Stoğunuzda kayıtlı</b><span class="stk'+(isLow(own)?' low':'')+'">'+fmtNum(own.stock)+' '+esc(own.unit||'')+'</span></div>'
     +'<div class="meta">'+esc(own.name)+(Number(own.salePrice)>0?' · satış '+fmtMoney(own.salePrice)+' (KDV hariç)':'')+'</div>'
