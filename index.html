@@ -488,7 +488,7 @@ const ICON={
   customers:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.3"/><path d="M16.5 14.2c2.6.2 4.5 2.4 4.5 5.8"/>',
   settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'
 };
-const TABS=[['orders','Siparişler'],['customers','Müşteri'],['stock','Stok'],['scan','Tara'],['price','Fiyat'],['settings','Ayarlar']];
+const TABS=[['scan','Tara'],['orders','Siparişler'],['customers','Müşteri'],['stock','Stok'],['price','Fiyat'],['settings','Ayarlar']];
 
 /* ---------- durum ---------- */
 const S={
@@ -496,7 +496,7 @@ const S={
   products:[],quotes:[],orders:[],customers:[],settings:{margin:20,vat:20,discount:0,start:''},
   loaded:{products:false,quotes:false,orders:false,customers:false,settings:false},
   names:{},
-  tab:'orders',ofilter:'open',oq:'',sfilter:'all',sq:'',scat:60,pq:'',cq:'',ckind:'customer',plan:{skip:{},skipO:{},order:null},scan:null,scanHist:[],nameq:'',
+  tab:'scan',ofilter:'open',oq:'',sfilter:'all',sq:'',scat:60,pq:'',cq:'',ckind:'customer',plan:{skip:{},skipO:{},order:null},scan:null,scanHist:[],nameq:'',
   sheets:[]
 };
 const SHEETS={};
@@ -1742,7 +1742,7 @@ function scanShell(){
     +'<input type="file" accept="image/*" capture="environment" data-ch="scanFile" aria-label="Barkodu fotoğrafla"></label>'
     +'<div class="hint">Telefonda hazır bir fotoğraf varsa <label class="link-btn" style="display:inline;position:relative">galeriden seçin<input type="file" accept="image/*" data-ch="scanFile" class="vh"></label></div>'
     +'<div class="inrow"><input id="manualCode" type="text" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="Barkod numarasını yazın" aria-label="Barkod numarası"><button class="btn primary" data-act="manualLookup">Ara</button></div>'
-    +'<button class="btn ghost" style="width:100%;margin-top:10px" data-act="calc">Fiyat hesapla (bizim alışımız / satışımız)</button>'
+    +'<button class="btn ghost" style="width:100%;margin-top:10px" data-act="calc">Fiyat hesapla (alış / satış)</button>'
     +'<div id="scanOut"></div><div id="scanHist"></div>'
     +'<div class="sec">Ürün adıyla ara</div>'
     +'<div class="tools"><input type="search" id="nameq" data-in="nameq" placeholder="Örn. faber kurşun kalem" autocomplete="off" value="'+esc(S.nameq)+'"></div>'
@@ -1767,7 +1767,7 @@ function fmtFx(v,cur){ return (cur==='USD'?'$':'€')+(Math.round(v*100)/100).to
 function fxLine(q,c){
   const f=fxOf(q); if(!f||!f.kur) return '';
   const ratio=c.list>0?c.cost/c.list:1, cost=f.amt*ratio, sale=cost*(1+gm()/100), saleVat=sale*(1+c.v/100);
-  return '<div class="calc"><b>Döviz:</b> geliş '+fmtFx(cost,f.cur)+' → bizim satış <b>'+fmtFx(saleVat,f.cur)+'</b> (KDV dahil) · kur '+fmtNum(f.kur)+' TL</div>';
+  return '<div class="calc"><b>Döviz:</b> geliş '+fmtFx(cost,f.cur)+' → satış <b>'+fmtFx(saleVat,f.cur)+'</b> (KDV dahil) · kur '+fmtNum(f.kur)+' TL</div>';
 }
 function scanHTML(){
   const sc=S.scan; if(!sc) return '';
@@ -1796,7 +1796,7 @@ function scanHTML(){
     return '<div class="qline"><div class="row"><b>'+esc(sp.n)+'</b><span class="money">'+fmtMoney(c.cost)+' <small>/ '+esc(unit||'birim')+'</small></span></div>'
       +'<div class="meta">'+(sp.ln&&sp.ln!==sp.n?esc(sp.ln)+' listesi · ':'')+(sp.v?esc(sp.v)+' · ':'')+'Liste '+fmtMoney(c.list)+' (KDV hariç)'+(c.disc>0?' − %'+fmtNum(c.disc)+' iskonto':'')+' · KDV %'+fmtNum(c.v)+(c.vdef?' (varsayılan)':'')+(q[4]?' · '+esc(q[4]):'')+'</div>'
       +'<div style="margin-top:6px">'+(sameUnit&&i===0?'<span class="badge ok">En ucuz</span> ':'')+(tag?'<span class="badge info">'+esc(tag)+'</span> ':'')+(odd?'<span class="badge warn">'+esc(unit)+' fiyatı</span>':'')+'</div>'
-      +'<div class="calc">Geliş '+fmtMoney(c.cost)+' × '+fmtNum(r2(1+gm()/100))+' = '+fmtMoney(c.sale)+' → × '+fmtNum(r2(1+c.v/100))+' = bizim satış fiyatımız <b>'+fmtMoney(c.saleVat)+'</b></div>'
+      +'<div class="calc">Geliş '+fmtMoney(c.cost)+' × '+fmtNum(r2(1+gm()/100))+' = '+fmtMoney(c.sale)+' → × '+fmtNum(r2(1+c.v/100))+' = satış fiyatı <b>'+fmtMoney(c.saleVat)+'</b></div>'
       +fxLine(q,c)
       +(odd?'<div class="warnline">Fiyat '+esc(unit)+' başınadır; tek adet fiyatı değildir.</div>':'')
       +cmp
@@ -1805,7 +1805,7 @@ function scanHTML(){
   const g0=unitGroups(qs)[0], top=g0&&g0.items[0]?g0.items[0].c:null, topSp=g0&&g0.items[0]?supParts(g0.items[0].q[0]):null;
   const ourHTML=top?'<div class="ourbox"><div class="or"><span>Geliş fiyatı</span><b>'+fmtMoney(top.cost)+'</b></div>'
     +'<div class="or"><span>× '+fmtNum(r2(1+gm()/100))+' (kâr %'+fmtNum(gm())+')</span><b>'+fmtMoney(top.sale)+'</b></div>'
-    +'<div class="or our"><span>× '+fmtNum(r2(1+top.v/100))+' (KDV %'+fmtNum(top.v)+') = bizim satış fiyatımız</span><b>'+fmtMoney(top.saleVat)+'</b></div></div>'
+    +'<div class="or our"><span>× '+fmtNum(r2(1+top.v/100))+' (KDV %'+fmtNum(top.v)+') = satış fiyatı</span><b>'+fmtMoney(top.saleVat)+'</b></div></div>'
     +'<div class="ourmeta">'+(g0.u==='adet'?'Adet':esc(g0.u))+' başına · en ucuz geliş: <b>'+esc(topSp.n)+'</b></div>':'';
   return '<div class="card res">'+imgTag(sc.key||sc.code)+'<div class="name" style="white-space:normal">'+esc(e.n)+'</div><div class="meta">Barkod '+esc(sc.code)+(e.m?' · '+esc(e.m):'')+'</div>'+photoBtns(sc.key||sc.code)+ownHTML+ourHTML+cmpHTML(qs)+(qs.length>1?'<div class="sec" style="margin-top:14px">Firma firma ayrıntı</div>':'')+'<div style="margin-top:6px">'+rows+'</div></div>';
 }
@@ -1834,28 +1834,28 @@ ACT.scanAddQuote=async d=>{
     note:'Liste fiyatı '+fmtMoney(c.list)+(c.disc>0?', iskonto %'+fmtNum(c.disc):'')+(q[3]?' · birim: '+unitName(q[3]):''),date:todayISO(),by:S.uid||null,createdAt:Date.now()}),'Fiyat teklifi kaydedildi');
 };
 
-/* ---------- fiyat hesaplayıcı: bizim alışımız ↔ bizim satışımız ---------- */
+/* ---------- fiyat hesaplayıcı: alış ↔ satış ---------- */
 S.calc={mode:'buy',v:''};
 function calcOut(){
   const v=num(S.calc.v), m=1+gm()/100, k=1+vat()/100;
   if(!(v>0)) return '<div class="hint">Yukarıya bir fiyat yazın.</div>';
   if(S.calc.mode==='buy'){
-    return '<div class="ourbox"><div class="or"><span>Bizim alışımız</span><b>'+fmtMoney(v)+'</b></div>'
+    return '<div class="ourbox"><div class="or"><span>Alış</span><b>'+fmtMoney(v)+'</b></div>'
       +'<div class="or"><span>× '+fmtNum(m)+' (kâr %'+fmtNum(gm())+')</span><b>'+fmtMoney(r2(v*m))+'</b></div>'
-      +'<div class="or our"><span>× '+fmtNum(k)+' (KDV %'+fmtNum(vat())+') = bizim satışımız</span><b>'+fmtMoney(r2(v*m*k))+'</b></div></div>';
+      +'<div class="or our"><span>× '+fmtNum(k)+' (KDV %'+fmtNum(vat())+') = satış</span><b>'+fmtMoney(r2(v*m*k))+'</b></div></div>';
   }
-  return '<div class="ourbox"><div class="or"><span>Bizim satışımız</span><b>'+fmtMoney(v)+'</b></div>'
+  return '<div class="ourbox"><div class="or"><span>Satış</span><b>'+fmtMoney(v)+'</b></div>'
     +'<div class="or"><span>÷ '+fmtNum(k)+' (KDV %'+fmtNum(vat())+')</span><b>'+fmtMoney(r2(v/k))+'</b></div>'
-    +'<div class="or our"><span>÷ '+fmtNum(m)+' (kâr %'+fmtNum(gm())+') = bizim alışımız</span><b>'+fmtMoney(r2(v/k/m))+'</b></div></div>'
-    +'<div class="ourmeta">Alışımız bu fiyattan yüksekse bu satış fiyatında kâr kalmaz.</div>';
+    +'<div class="or our"><span>÷ '+fmtNum(m)+' (kâr %'+fmtNum(gm())+') = alış</span><b>'+fmtMoney(r2(v/k/m))+'</b></div></div>'
+    +'<div class="ourmeta">Alış bu fiyattan yüksekse bu satış fiyatında kâr kalmaz.</div>';
 }
 SHEETS.calc=s=>{
   const buy=S.calc.mode==='buy';
   return {
     title:'Fiyat hesapla',
-    body:'<div class="chips" style="margin:0;padding:0 0 10px"><button class="chip'+(buy?' on':'')+'" data-act="calcMode" data-m="buy">Bizim alışımız</button><button class="chip'+(buy?'':' on')+'" data-act="calcMode" data-m="sell">Bizim satışımız</button></div>'
-      +'<div class="hint" style="padding:0 0 8px">'+(buy?'Aldığımız (geliş) fiyatı yazın; satış fiyatımızı bulur.':'Satış fiyatımızı yazın; alışımızın en çok ne olabileceğini bulur.')+'</div>'
-      +'<label class="fld"><span>'+(buy?'Bizim alışımız (₺)':'Bizim satışımız (₺)')+'</span><input id="calc-v" inputmode="decimal" autocomplete="off" data-in="calcv" value="'+esc(S.calc.v)+'" placeholder="Örn. 100"></label>'
+    body:'<div class="chips" style="margin:0;padding:0 0 10px"><button class="chip'+(buy?' on':'')+'" data-act="calcMode" data-m="buy">Alış</button><button class="chip'+(buy?'':' on')+'" data-act="calcMode" data-m="sell">Satış</button></div>'
+      +'<div class="hint" style="padding:0 0 8px">'+(buy?'Alış (geliş) fiyatını yazın; satış fiyatını bulur.':'Satış fiyatını yazın; alışın en çok ne olabileceğini bulur.')+'</div>'
+      +'<label class="fld"><span>'+(buy?'Alış (₺)':'Satış (₺)')+'</span><input id="calc-v" inputmode="decimal" autocomplete="off" data-in="calcv" value="'+esc(S.calc.v)+'" placeholder="Örn. 100"></label>'
       +'<div id="calc-out">'+calcOut()+'</div>',
     foot:'<button class="btn ghost" data-act="closeSheet">Kapat</button>'
   };
@@ -2272,7 +2272,7 @@ SHEETS.product=s=>{
   const profit=sale>0&&uc>0?r2(sale-uc):null, pct=profit!==null&&uc>0?(sale-uc)/uc*100:null;
   let sugg='';
   if(sg){
-    sugg='<div class="sugg">Geliş '+fmtMoney(sg.cost)+' × '+fmtNum(r2(1+sg.margin/100))+' = <b>'+fmtMoney(sg.sale)+'</b> (KDV hariç satış)<br>× '+fmtNum(r2(1+vat()/100))+' KDV = bizim satış fiyatımız <b>'+fmtMoney(sg.saleVat)+'</b>'
+    sugg='<div class="sugg">Geliş '+fmtMoney(sg.cost)+' × '+fmtNum(r2(1+sg.margin/100))+' = <b>'+fmtMoney(sg.sale)+'</b> (KDV hariç satış)<br>× '+fmtNum(r2(1+vat()/100))+' KDV = satış fiyatı <b>'+fmtMoney(sg.saleVat)+'</b>'
       +(S.canWrite?'<div class="actions" style="margin-top:8px"><button class="link-btn" data-act="applyPrice">Alış ve satış fiyatına uygula</button></div>':'')+'</div>';
   }
   const qrows=qs.map(q=>{
