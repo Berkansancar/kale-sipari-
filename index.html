@@ -1794,9 +1794,10 @@ function scanHTML(){
       cmp='<div class="meta" style="margin-top:6px">Şu anki satış fiyatınız: '+fmtMoney(cur)+(cur<c.cost?' <span class="badge bad">Zararına</span>':cur<c.sale?' <span class="badge warn">Önerinin altında</span>':' <span class="badge ok">Uygun</span>')+'</div>';
     }
     return '<div class="qline"><div class="row"><b>'+esc(sp.n)+'</b><span class="money">'+fmtMoney(c.cost)+' <small>/ '+esc(unit||'birim')+'</small></span></div>'
-      +'<div class="meta">'+(sp.ln&&sp.ln!==sp.n?esc(sp.ln)+' listesi · ':'')+(sp.v?esc(sp.v)+' · ':'')+'Liste '+fmtMoney(c.list)+' (KDV hariç)'+(c.disc>0?' − %'+fmtNum(c.disc)+' iskonto':'')+' · KDV %'+fmtNum(c.v)+(c.vdef?' (varsayılan)':'')+(q[4]?' · '+esc(q[4]):'')+'</div>'
+      +'<div class="meta">'+(sp.ln&&sp.ln!==sp.n?esc(sp.ln)+' listesi · ':'')+(sp.v?esc(sp.v)+' · ':'')+(Number(q[8])>0?'Birim fiyatı '+fmtMoney(q[8])+' − %'+fmtNum(r2((1-Number(q[1])/Number(q[8]))*100))+' iskonto = net '+fmtMoney(c.list):'Net '+fmtMoney(c.list))+' (KDV hariç)'+(c.disc>0?' − %'+fmtNum(c.disc)+' ek iskonto':'')+' · KDV %'+fmtNum(c.v)+(c.vdef?' (varsayılan)':'')+(q[4]?' · '+esc(q[4]):'')+'</div>'
       +'<div style="margin-top:6px">'+(sameUnit&&i===0?'<span class="badge ok">En ucuz</span> ':'')+(tag?'<span class="badge info">'+esc(tag)+'</span> ':'')+(odd?'<span class="badge warn">'+esc(unit)+' fiyatı</span>':'')+'</div>'
       +'<div class="calc">Geliş '+fmtMoney(c.cost)+' × '+fmtNum(r2(1+gm()/100))+' = '+fmtMoney(c.sale)+' → × '+fmtNum(r2(1+c.v/100))+' = satış fiyatı <b>'+fmtMoney(c.saleVat)+'</b></div>'
+      +(Number(q[9])>0?'<div class="calc">Peşin ödemede: <b>'+fmtMoney(q[9])+'</b> (KDV hariç) → satış fiyatı <b>'+fmtMoney(r2(Number(q[9])*(1+gm()/100)*(1+c.v/100)))+'</b></div>':'')
       +fxLine(q,c)
       +(odd?'<div class="warnline">Fiyat '+esc(unit)+' başınadır; tek adet fiyatı değildir.</div>':'')
       +cmp
