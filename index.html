@@ -1408,7 +1408,7 @@ function imgShard(sh){
   return CAT.img[sh];
 }
 /* --- ürün fotoğrafı: çalışanlar telefonla çeker, barkoda göre ortak kaydedilir (photos/<barkod>) --- */
-S.photos={};
+S.photos={}; S.links={};
 const photoKey=code=>{ const k=codeKey(code); return k.length>=7?k:''; };
 async function photoThumb(file){
   const bmp=await loadImg(file), W=bmp.width||bmp.naturalWidth, H=bmp.height||bmp.naturalHeight, N=140;
@@ -1480,7 +1480,7 @@ function supParts(i){
   return {n:f||ln,ln:ln,v:l.slice(ln.length).replace(/F[İI]YAT L[İI]STES[İI]/g,'').replace(/\s+/g,' ').trim()};
 }
 const MONS=['OCAK','ŞUBAT','MART','NİSAN','MAYIS','HAZİRAN','TEMMUZ','AĞUSTOS','EYLÜL','EKİM','KASIM','ARALIK'];
-function listAge(v){ const y=(String(v).match(/20\d\d/)||[])[0]; if(!y) return null; const m=MONS.findIndex(n=>String(v).indexOf(n)>-1), now=new Date(); return (now.getFullYear()-Number(y))*12+(now.getMonth()-(m<0?0:m)); }
+function listAge(v){ const iso=String(v).match(/(20\d\d)-(\d\d)-\d\d/); if(iso){ const now=new Date(); return (now.getFullYear()-Number(iso[1]))*12+(now.getMonth()+1-Number(iso[2])); } const y=(String(v).match(/20\d\d/)||[])[0]; if(!y) return null; const m=MONS.findIndex(n=>String(v).indexOf(n)>-1), now=new Date(); return (now.getFullYear()-Number(y))*12+(now.getMonth()-(m<0?0:m)); }
 const srcFull=i=>{ const f=srcFirm(i), l=srcLabel(i); return f&&l.indexOf(f)!==0?f+' · '+l:l; };
 /* aynı birimdeki fiyatları grupla; adet grubu önce, her grup ucuzdan pahalıya */
 function unitGroups(qs){
@@ -1701,6 +1701,8 @@ async function doLookup(code){
   try{
     const f=await catFind(code);
     if(!S.scan||S.scan.code!==code) return;
+    if(f) f.e=await mergeLinked(f.key,f.e);
+    if(!S.scan||S.scan.code!==code) return;
     S.scan=f?{status:'found',code,key:f.key,cat:f.e}:{status:'none',code};
     const own=ownOf(code);
     pushHist(code,f?f.e.n:(own?own.name:''));
@@ -1810,8 +1812,71 @@ function scanHTML(){
     +'<div class="or"><span>× '+fmtNum(r2(1+gm()/100))+' (kâr %'+fmtNum(gm())+')</span><b>'+fmtMoney(top.sale)+'</b></div>'
     +'<div class="or our"><span>× '+fmtNum(r2(1+top.v/100))+' (KDV %'+fmtNum(top.v)+') = satış fiyatı</span><b>'+fmtMoney(top.saleVat)+'</b></div></div>'
     +'<div class="ourmeta">'+(g0.u==='adet'?'Adet':esc(g0.u))+' başına · en ucuz geliş: <b>'+esc(topSp.n)+'</b></div>':'';
-  return '<div class="card res">'+imgTag(sc.key||sc.code)+'<div class="name" style="white-space:normal">'+esc(e.n)+'</div><div class="meta">Barkod '+esc(sc.code)+(e.m?' · '+esc(e.m):'')+'</div>'+photoBtns(sc.key||sc.code)+ownHTML+ourHTML+cmpHTML(qs)+(qs.length>1?'<div class="sec" style="margin-top:14px">Firma firma ayrıntı</div>':'')+'<div style="margin-top:6px">'+rows+'</div></div>';
+  return '<div class="card res">'+imgTag(sc.key||sc.code)+'<div class="name" style="white-space:normal">'+esc(e.n)+'</div><div class="meta">Barkod '+esc(sc.code)+(e.m?' · '+esc(e.m):'')+'</div>'+photoBtns(sc.key||sc.code)+ownHTML+ourHTML+cmpHTML(qs)+(qs.length>1?'<div class="sec" style="margin-top:14px">Firma firma ayrıntı</div>':'')+'<div style="margin-top:6px">'+rows+'</div>'+simHTML(sc)+'</div>';
 }
+
+/* --- aynı ürün, farklı barkod: bağlantılar (katalogdaki e.l + çalışanların kaydettiği links/<barkod>) --- */
+function linkedKeys(key,e){
+  const L=S.links[key]||{add:[],del:[]}, set=new Set((e&&e.l)||[]);
+  L.add.forEach(k=>set.add(codeKey(k))); L.del.forEach(k=>set.delete(codeKey(k)));
+  set.delete(key); return [...set].filter(k=>k.length>=7);
+}
+async function mergeLinked(key,e){
+  const ks=linkedKeys(key,e); if(!ks.length) return e;
+  const out={n:e.n,m:e.m,l:e.l,q:(e.q||[]).slice(),links:[]};
+  for(const k of ks){
+    try{
+      const d=await getShard(k.slice(-2).padStart(2,'0')), e2=d[k]; if(!e2) continue;
+      out.links.push({k,n:e2.n});
+      (e2.q||[]).forEach(q=>{ const q2=q.slice(); while(q2.length<7) q2.push(null); q2[6]='Barkod '+k; out.q.push(q2); });
+    }catch(err){}
+  }
+  return out;
+}
+const SIMSTOP=new Set('adet ad adt pkt paket koli kutu li lu lik luk cm mm mt gr kg ml lt x ve ile kod kodu no model renk renkli tekli set seti'.split(' '));
+function simToks(name){
+  const t=norm(name).replace(/(\d)[.,](\d)/g,'$1_$2').replace(/\b([a-z]{1,4})-?(\d)/g,'$1$2');
+  const a=t.match(/[a-z0-9_]+/g)||[];
+  return {nums:a.filter(x=>/\d/.test(x)),words:a.filter(x=>!/\d/.test(x)&&x.length>1&&!SIMSTOP.has(x))};
+}
+async function findSimilar(sc){
+  await loadNames();
+  const me=simToks(sc.cat.n), skip=new Set([sc.key].concat(linkedKeys(sc.key,sc.cat)));
+  const keyW=me.words.slice().sort((a,b)=>b.length-a.length).slice(0,3);
+  if(!keyW.length) return [];
+  const res=[];
+  for(let i=0;i<CAT.names.length;i++){
+    const h=CAT.namesNorm[i];
+    if(keyW.filter(w=>h.indexOf(w)>-1).length<Math.min(2,keyW.length)) continue;
+    const k=codeKey(CAT.names[i][0]); if(skip.has(k)) continue;
+    const o=simToks(CAT.names[i][1]);
+    const nI=me.nums.filter(x=>o.nums.indexOf(x)>-1).length;
+    if(me.nums.length||o.nums.length){ const [sm,lg]=me.nums.length<=o.nums.length?[me.nums,o.nums]:[o.nums,me.nums]; if(!sm.length||!sm.every(x=>lg.indexOf(x)>-1)) continue; }
+    if(CAT.namesNorm[i]===norm(sc.cat.n)) continue;
+    const wI=me.words.filter(x=>o.words.indexOf(x)>-1).length;
+    const sc2=wI/Math.max(1,new Set(me.words.concat(o.words)).size)+(me.nums.length?nI/Math.max(me.nums.length,o.nums.length):0);
+    if(wI<2||sc2<0.6) continue;
+    res.push([sc2,i]);
+  }
+  res.sort((a,b)=>b[0]-a[0]);
+  return res.slice(0,6).map(x=>x[1]);
+}
+function simHTML(sc){
+  if(sc.sim===undefined){ sc.sim=null; findSimilar(sc).then(r=>{ if(S.scan===sc){ sc.sim=r; refreshScan(); } }).catch(()=>{ sc.sim=[]; }); }
+  const lk=(sc.cat.links||[]);
+  let h='';
+  if(lk.length) h+='<div class="sec" style="margin-top:14px">Bağlı barkodlar (aynı ürün)</div>'+lk.map(x=>'<div class="meta" style="margin:4px 0">'+esc(x.n)+' · Barkod '+esc(x.k)+(S.canWrite?' <button class="link-btn" data-act="unlinkSame" data-key="'+esc(x.k)+'">Bağlantıyı kaldır</button>':'')+'</div>').join('');
+  if(!sc.sim||!sc.sim.length) return h;
+  return h+'<div class="sec" style="margin-top:14px">Benzer ürünler (başka barkodla)</div><div class="hint" style="padding:0 0 6px">Aynı ürünse "Aynı ürün" deyin; fiyatları bir sonraki okutmada birlikte görünür.</div>'
+    +sc.sim.map(i=>{ const k=CAT.names[i][0]; return '<div class="card" style="margin-bottom:8px">'+imgTag(k,'sm')+'<div class="name" style="white-space:normal">'+esc(CAT.names[i][1])+'</div><div class="meta">Barkod '+esc(k)+'</div><div class="sups" data-sk="'+esc(k)+'"></div>'
+      +'<div class="actions" style="margin-top:6px"><button class="link-btn" data-act="catOpen" data-key="'+esc(k)+'">Aç</button>'+(S.canWrite?' · <button class="link-btn" data-act="linkSame" data-key="'+esc(k)+'">Aynı ürün, bağla</button>':'')+'</div></div>'; }).join('');
+}
+async function saveLink(a,b,on){
+  const up=(x,y)=>{ const L=S.links[x]||{add:[],del:[]}, add=L.add.filter(z=>z!==y), del=L.del.filter(z=>z!==y); (on?add:del).push(y); S.links[x]={add,del}; return docRef('links/'+x).set({add,del,by:S.uid||null,at:Date.now()}); };
+  return run(()=>Promise.all([up(a,b),up(b,a)]),on?'Bağlandı: iki barkodun fiyatı birlikte görünecek':'Bağlantı kaldırıldı');
+}
+ACT.linkSame=async d=>{ const sc=S.scan; if(!sc||sc.status!=='found') return; const k=codeKey(d.key); if(await saveLink(sc.key,k,true)) doLookup(sc.code); };
+ACT.unlinkSame=async d=>{ const sc=S.scan; if(!sc||sc.status!=='found') return; const k=codeKey(d.key); if(await saveLink(sc.key,k,false)) doLookup(sc.code); };
 function refreshScan(){
   const o=$('#scanOut'); if(o) o.innerHTML=scanHTML();
   const h=$('#scanHist'); if(h) h.innerHTML=histHTML();
@@ -2597,6 +2662,10 @@ async function init(){
   listen(S.db.collection('quotes'),s=>onData('quotes',s));
   listen(S.db.collection('orders'),s=>onData('orders',s));
   listen(S.db.collection('customers'),s=>onData('customers',s));
+  listen(S.db.collection('links'),s=>{
+    const m={}; s.docs.forEach(d=>{ const x=d.data()||{}; m[d.id]={add:x.add||[],del:x.del||[]}; });
+    S.links=m;
+  });
   listen(S.db.collection('photos'),s=>{
     const m={}; s.docs.forEach(d=>{ const x=d.data(); if(x&&x.img) m[d.id]=x.img; });
     S.photos=m; reHydratePhotos();
