@@ -1495,7 +1495,7 @@ function cmpHTML(qs){
     const head='Firma fiyatları · '+(g.u==='adet'?'adet':g.u)+' başına, KDV hariç'+(d>0?' (− %'+fmtNum(d)+' iskonto)':'');
     return '<div class="cmp"><h4>'+esc(head)+'</h4>'+g.items.map(x=>{
       const sp=supParts(x.q[0]), diff=best>0?Math.round((x.c.cost/best-1)*100):0, isBest=multi&&!allSame&&x.c.cost<=best+0.004;
-      const age=listAge(sp.v), sub=[sp.ln&&sp.ln!==sp.n?sp.ln+' listesi':'',sp.v+(age!==null&&age>=5?' (eski liste)':''),x.q[6],x.q[4]].filter(Boolean).join(' · ');
+      const age=listAge(sp.v), sub=[(Number(x.q[8])>0?'Birim fiyatı '+fmtMoney(x.q[8])+' − %'+fmtNum(r2((1-Number(x.q[1])/Number(x.q[8]))*100))+' iskonto':'Birim fiyatı '+fmtMoney(x.q[1])),sp.ln&&sp.ln!==sp.n?sp.ln+' listesi':'',sp.v+(age!==null&&age>=5?' (eski liste)':''),x.q[6],x.q[4]].filter(Boolean).join(' · ');
       return '<div class="cr'+(isBest?' best':'')+'"><div class="who"><b>'+esc(sp.n)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>'
         +'<div class="pr">'+fmtMoney(x.c.cost)+(multi?'<small>'+(allSame?'aynı fiyat':(isBest?'En ucuz':(diff>=1?'+%'+diff:'aynı')))+'</small>':'')+'</div></div>';
     }).join('')+'</div>';
