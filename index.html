@@ -1408,7 +1408,7 @@ function imgShard(sh){
   return CAT.img[sh];
 }
 /* --- ürün fotoğrafı: çalışanlar telefonla çeker, barkoda göre ortak kaydedilir (photos/<barkod>) --- */
-S.photos={}; S.links={};
+S.photos={}; S.links={}; S.sprice={};
 const photoKey=code=>{ const k=codeKey(code); return k.length>=7?k:''; };
 async function photoThumb(file){
   const bmp=await loadImg(file), W=bmp.width||bmp.naturalWidth, H=bmp.height||bmp.naturalHeight, N=140;
@@ -1703,8 +1703,8 @@ async function doLookup(code){
     if(!S.scan||S.scan.code!==code) return;
     if(f) f.e=await mergeLinked(f.key,f.e);
     if(!S.scan||S.scan.code!==code) return;
-    S.scanQty=1;
     S.scan=f?{status:'found',code,key:f.key,cat:f.e}:{status:'none',code};
+    S.scanQty=f?(scanPack(S.scan)||1):1;
     const own=ownOf(code);
     pushHist(code,f?f.e.n:(own?own.name:''));
   }catch(e){ console.error(e); S.scan={status:'error',code}; }
@@ -1813,7 +1813,7 @@ function scanHTML(){
     +'<div class="or"><span>× '+fmtNum(r2(1+gm()/100))+' (kâr %'+fmtNum(gm())+')</span><b>'+fmtMoney(top.sale)+'</b></div>'
     +'<div class="or our"><span>× '+fmtNum(r2(1+top.v/100))+' (KDV %'+fmtNum(top.v)+') = satış fiyatı</span><b>'+fmtMoney(top.saleVat)+'</b></div></div>'
     +'<div class="ourmeta">'+(g0.u==='adet'?'Adet':esc(g0.u))+' başına · en ucuz geliş: <b>'+esc(topSp.n)+'</b></div>':'';
-  return '<div class="card res">'+imgTag(sc.key||sc.code)+'<div class="name" style="white-space:normal">'+esc(e.n)+'</div><div class="meta">Barkod '+esc(sc.code)+(e.m?' · '+esc(e.m):'')+'</div>'+photoBtns(sc.key||sc.code)+ownHTML+ourHTML+qtyBox()+cmpHTML(qs)+(qs.length>1?'<div class="sec" style="margin-top:14px">Firma firma ayrıntı</div>':'')+'<div style="margin-top:6px">'+rows+'</div>'+simHTML(sc)+'</div>';
+  return '<div class="card res">'+imgTag(sc.key||sc.code)+'<div class="name" style="white-space:normal">'+esc(e.n)+'</div><div class="meta">Barkod '+esc(sc.code)+(e.m?' · '+esc(e.m):'')+'</div>'+photoBtns(sc.key||sc.code)+ownHTML+ourHTML+qtyBox(sc)+cmpHTML(qs)+(qs.length>1?'<div class="sec" style="margin-top:14px">Firma firma ayrıntı</div>':'')+'<div style="margin-top:6px">'+rows+'</div>'+simHTML(sc)+'</div>';
 }
 
 /* --- aynı ürün, farklı barkod: bağlantılar (katalogdaki e.l + çalışanların kaydettiği links/<barkod>) --- */
@@ -1889,10 +1889,28 @@ function packN(q,name){
 }
 
 /* adet girip toplam görme */
-function qtyLine(c,sv,u){ const n=Math.max(1,Number(S.scanQty)||1); return n>1?fmtNum(n)+' '+u+': satış '+fmtMoney(r2(sv*n))+' · geliş '+fmtMoney(r2(c*n)):''; }
+function qtyLine(c,sv,u){ const n=Math.max(1,Number(S.scanQty)||1); const sp=S.scan&&Number(S.sprice[S.scan.key])||0; return n>1?fmtNum(n)+' '+u+': '+(sp?'':'satış '+fmtMoney(r2(sv*n))+' · ')+'geliş '+fmtMoney(r2(c*n)):''; }
 function qtyTot(c,sv,u){ return '<small class="qtot" data-c="'+c+'" data-s="'+sv+'" data-u="'+esc(u)+'" style="display:block;color:var(--accent,#0a6);font-weight:600">'+esc(qtyLine(c,sv,u))+'</small>'; }
-function qtyBox(){ return '<div class="calc" style="display:flex;align-items:center;gap:8px;margin-top:10px"><b>Kaç adet?</b><input type="number" min="1" step="1" inputmode="numeric" data-in="scanQty" value="'+(Math.max(1,Number(S.scanQty)||1))+'" style="width:90px;font-size:18px;padding:6px"><span class="hint" style="padding:0">toplam fiyat her firmanın altında yazar</span></div>'; }
-INP.scanQty=t=>{ S.scanQty=Math.max(1,Math.floor(Number(t.value)||1)); document.querySelectorAll('.qtot').forEach(el=>{ el.textContent=qtyLine(Number(el.dataset.c),Number(el.dataset.s),el.dataset.u); }); };
+function scanPack(sc){ const qs=(sc&&sc.cat&&sc.cat.q)||[]; for(const q of qs){ const n=packN(q,sc.cat.n); if(n) return n; } return 0; }
+function scanMinTane(sc){ const qs=(sc&&sc.cat&&sc.cat.q)||[]; let m=Infinity; qs.forEach(q=>{ const c=costOf(q).cost, n=packN(q,sc.cat.n)||1; if(c>0&&c/n<m) m=c/n; }); return m<Infinity?m:0; }
+function qsumText(){
+  const sc=S.scan; if(!sc||sc.status!=='found') return '';
+  const n=Math.max(1,Number(S.scanQty)||1), sp=Number(S.sprice[sc.key])||0, mc=scanMinTane(sc);
+  if(!sp) return mc?'En ucuz geliş: '+fmtNum(n)+' adet × '+fmtMoney(r2(mc))+' = '+fmtMoney(r2(mc*n))+' (KDV hariç)':'';
+  const tot=r2(sp*n), kar=r2(sp/(1+vat()/100)*n-mc*n);
+  return 'Satış: '+fmtNum(n)+' adet × '+fmtMoney(sp)+' = '+fmtMoney(tot)+' (KDV dahil)'+(mc?' · en ucuz geliş '+fmtMoney(r2(mc*n))+' · kâr '+fmtMoney(kar)+' (KDV hariç)':'');
+}
+function qtyBox(sc){
+  const pk=scanPack(sc), sp=Number(S.sprice[sc.key])||0;
+  return '<div class="calc" style="margin-top:10px">'
+    +(pk?'<div style="margin-bottom:6px">Paket içi: <b>'+fmtNum(pk)+' adet</b> ('+fmtNum(pk)+'\'lü)</div>':'')
+    +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>Kaç adet?</b><input type="number" min="1" step="1" inputmode="numeric" data-in="scanQty" value="'+(Math.max(1,Number(S.scanQty)||1))+'" style="width:90px;font-size:18px;padding:6px">'
+    +'<b>Tanesi kaça?</b><input type="number" min="0" step="0.01" inputmode="decimal" data-in="scanSP" placeholder="TL" value="'+(sp||'')+'" style="width:90px;font-size:18px;padding:6px"><span class="hint" style="padding:0">KDV dahil, kaydedilir</span></div>'
+    +'<div id="qsum" style="margin-top:6px;font-weight:600">'+esc(qsumText())+'</div></div>';
+}
+INP.scanSP=t=>{ const sc=S.scan; if(!sc||sc.status!=='found') return; const v=Math.max(0,Number(String(t.value).replace(',','.'))||0); S.sprice[sc.key]=v; const q=document.getElementById('qsum'); if(q) q.textContent=qsumText(); document.querySelectorAll('.qtot').forEach(el=>{ el.textContent=qtyLine(Number(el.dataset.c),Number(el.dataset.s),el.dataset.u); });
+  clearTimeout(S.spT); S.spT=setTimeout(()=>{ try{ if(S.canWrite) docRef('sprice/'+sc.key).set({p:v,at:Date.now(),by:S.uid||null}); }catch(e){} },900); };
+INP.scanQty=t=>{ S.scanQty=Math.max(1,Math.floor(Number(t.value)||1)); const qq=document.getElementById('qsum'); if(qq) qq.textContent=qsumText(); document.querySelectorAll('.qtot').forEach(el=>{ el.textContent=qtyLine(Number(el.dataset.c),Number(el.dataset.s),el.dataset.u); }); };
 function refreshScan(){
   const o=$('#scanOut'); if(o) o.innerHTML=scanHTML();
   const h=$('#scanHist'); if(h) h.innerHTML=histHTML();
@@ -2678,6 +2696,7 @@ async function init(){
   listen(S.db.collection('quotes'),s=>onData('quotes',s));
   listen(S.db.collection('orders'),s=>onData('orders',s));
   listen(S.db.collection('customers'),s=>onData('customers',s));
+  listen(S.db.collection('sprice'),s=>{ const m={}; s.docs.forEach(d=>{ m[d.id]=Number((d.data()||{}).p)||0; }); S.sprice=Object.assign(m,S.sprice||{},m); });
   listen(S.db.collection('links'),s=>{
     const m={}; s.docs.forEach(d=>{ const x=d.data()||{}; m[d.id]={add:x.add||[],del:x.del||[]}; });
     S.links=m;
