@@ -1495,7 +1495,7 @@ function cmpHTML(qs){
     const head='Firma fiyatları · '+(g.u==='adet'?'adet':g.u)+' başına, KDV hariç'+(d>0?' (− %'+fmtNum(d)+' iskonto)':'');
     return '<div class="cmp"><h4>'+esc(head)+'</h4>'+g.items.map(x=>{
       const sp=supParts(x.q[0]), diff=best>0?Math.round((x.c.cost/best-1)*100):0, isBest=multi&&!allSame&&x.c.cost<=best+0.004;
-      const age=listAge(sp.v), sub=[(Number(x.q[8])>0?'Birim fiyatı '+fmtMoney(x.q[8])+' − %'+fmtNum(r2((1-Number(x.q[1])/Number(x.q[8]))*100))+' iskonto':'Birim fiyatı '+fmtMoney(x.q[1])),sp.ln&&sp.ln!==sp.n?sp.ln+' listesi':'',sp.v+(age!==null&&age>=5?' (eski liste)':''),x.q[6],x.q[4]].filter(Boolean).join(' · ');
+      const age=listAge(sp.v), pn=packN(x.q,(S.scan&&S.scan.cat||{}).n), sub=[(pn?'Tanesi '+fmtMoney(r2(x.c.cost/pn))+' ('+fmtNum(pn)+' adet)':''),(Number(x.q[8])>0?'Liste '+fmtMoney(x.q[8])+' − %'+fmtNum(r2((1-Number(x.q[1])/Number(x.q[8]))*100))+' iskonto':''),sp.ln&&sp.ln!==sp.n?sp.ln+' listesi':'',sp.v+(age!==null&&age>=5?' (eski liste)':''),x.q[6],x.q[4]].filter(Boolean).join(' · ');
       return '<div class="cr'+(isBest?' best':'')+'"><div class="who"><b>'+esc(sp.n)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>'
         +'<div class="pr">'+fmtMoney(x.c.cost)+(multi?'<small>'+(allSame?'aynı fiyat':(isBest?'En ucuz':(diff>=1?'+%'+diff:'aynı')))+'</small>':'')+'</div></div>';
     }).join('')+'</div>';
@@ -1796,10 +1796,10 @@ function scanHTML(){
       cmp='<div class="meta" style="margin-top:6px">Şu anki satış fiyatınız: '+fmtMoney(cur)+(cur<c.cost?' <span class="badge bad">Zararına</span>':cur<c.sale?' <span class="badge warn">Önerinin altında</span>':' <span class="badge ok">Uygun</span>')+'</div>';
     }
     return '<div class="qline"><div class="row"><b>'+esc(sp.n)+'</b><span class="money">'+fmtMoney(c.cost)+' <small>/ '+esc(unit||'birim')+'</small></span></div>'
-      +'<div class="meta">'+(sp.ln&&sp.ln!==sp.n?esc(sp.ln)+' listesi · ':'')+(sp.v?esc(sp.v)+' · ':'')+(Number(q[8])>0?'Birim fiyatı '+fmtMoney(q[8])+' − %'+fmtNum(r2((1-Number(q[1])/Number(q[8]))*100))+' iskonto = net '+fmtMoney(c.list):'Birim fiyatı '+fmtMoney(c.list))+' (KDV hariç)'+(c.disc>0?' − %'+fmtNum(c.disc)+' ek iskonto':'')+' · KDV %'+fmtNum(c.v)+(c.vdef?' (varsayılan)':'')+(q[4]?' · '+esc(q[4]):'')+'</div>'
+      +'<div class="meta">'+(sp.ln&&sp.ln!==sp.n?esc(sp.ln)+' listesi · ':'')+(sp.v?esc(sp.v)+' · ':'')+(Number(q[8])>0?'Liste fiyatı '+fmtMoney(q[8])+' − %'+fmtNum(r2((1-Number(q[1])/Number(q[8]))*100))+' iskonto = net '+fmtMoney(c.list):'Net '+fmtMoney(c.list))+' (KDV hariç)'+(c.disc>0?' − %'+fmtNum(c.disc)+' ek iskonto':'')+' · KDV %'+fmtNum(c.v)+(c.vdef?' (varsayılan)':'')+(q[4]?' · '+esc(q[4]):'')+'</div>'
       +'<div style="margin-top:6px">'+(sameUnit&&i===0?'<span class="badge ok">En ucuz</span> ':'')+(tag?'<span class="badge info">'+esc(tag)+'</span> ':'')+(odd?'<span class="badge warn">'+esc(unit)+' fiyatı</span>':'')+'</div>'
       +'<div class="calc">Geliş '+fmtMoney(c.cost)+' × '+fmtNum(r2(1+gm()/100))+' = '+fmtMoney(c.sale)+' → × '+fmtNum(r2(1+c.v/100))+' = satış fiyatı <b>'+fmtMoney(c.saleVat)+'</b></div>'
-      +(Number(q[10])>1?'<div class="calc">Adet fiyatı ('+fmtNum(q[10])+' adet): geliş <b>'+fmtMoney(r2(c.cost/Number(q[10])))+'</b> → satış fiyatı <b>'+fmtMoney(r2(c.saleVat/Number(q[10])))+'</b></div>':'')
+      +(packN(q,(S.scan&&S.scan.cat||{}).n)?'<div class="calc">Tanesi ('+fmtNum(packN(q,(S.scan&&S.scan.cat||{}).n))+' adet): geliş <b>'+fmtMoney(r2(c.cost/packN(q,(S.scan&&S.scan.cat||{}).n)))+'</b> → satış fiyatı <b>'+fmtMoney(r2(c.saleVat/packN(q,(S.scan&&S.scan.cat||{}).n)))+'</b></div>':'')
       +(Array.isArray(q[11])&&q[11].length?'<div class="meta" style="margin-top:4px">Diğer birimler: '+q[11].map(o=>esc(o[0])+(Number(o[1])>1?' ('+fmtNum(o[1])+' adet)':'')+(o[2]!=null?' '+fmtMoney(o[2]):'')).join(' · ')+'</div>':'')
       +(Number(q[9])>0?'<div class="calc">Peşin ödemede: <b>'+fmtMoney(q[9])+'</b> (KDV hariç) → satış fiyatı <b>'+fmtMoney(r2(Number(q[9])*(1+gm()/100)*(1+c.v/100)))+'</b></div>':'')
       +fxLine(q,c)
@@ -1877,6 +1877,15 @@ async function saveLink(a,b,on){
 }
 ACT.linkSame=async d=>{ const sc=S.scan; if(!sc||sc.status!=='found') return; const k=codeKey(d.key); if(await saveLink(sc.key,k,true)) doLookup(sc.code); };
 ACT.unlinkSame=async d=>{ const sc=S.scan; if(!sc||sc.status!=='found') return; const k=codeKey(d.key); if(await saveLink(sc.key,k,false)) doLookup(sc.code); };
+
+function packN(q,name){
+  if(Number(q[10])>1) return Number(q[10]);
+  const n=norm(name||'');
+  let m=null;
+  if(/(bono|senet|makbuz|tahsilat|tediye|gider pusulasi)/.test(n)) m=n.match(/\b(\d{2,4})\s*(yp|yaprak|adet)\b/);
+  const k=m?Number(m[1]):0;
+  return k>1&&k<=10000?k:0;
+}
 function refreshScan(){
   const o=$('#scanOut'); if(o) o.innerHTML=scanHTML();
   const h=$('#scanHist'); if(h) h.innerHTML=histHTML();
