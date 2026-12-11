@@ -1497,7 +1497,7 @@ function cmpHTML(qs){
       const sp=supParts(x.q[0]), diff=best>0?Math.round((x.c.cost/best-1)*100):0, isBest=multi&&!allSame&&x.c.cost<=best+0.004;
       const age=listAge(sp.v), pn=packN(x.q,(S.scan&&S.scan.cat||{}).n), sub=[(pn?'Tanesi '+fmtMoney(r2(x.c.cost/pn))+' ('+fmtNum(pn)+' adet)':''),(Number(x.q[8])>0?'Liste '+fmtMoney(x.q[8])+' − %'+fmtNum(r2((1-Number(x.q[1])/Number(x.q[8]))*100))+' iskonto':''),sp.ln&&sp.ln!==sp.n?sp.ln+' listesi':'',sp.v+(age!==null&&age>=5?' (eski liste)':''),x.q[6],x.q[4]].filter(Boolean).join(' · ');
       return '<div class="cr'+(isBest?' best':'')+'"><div class="who"><b>'+esc(sp.n)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>'
-        +'<div class="pr">'+fmtMoney(x.c.cost)+(multi?'<small>'+(allSame?'aynı fiyat':(isBest?'En ucuz':(diff>=1?'+%'+diff:'aynı')))+'</small>':'')+'</div></div>';
+        +'<div class="pr">'+fmtMoney(x.c.cost)+qtyTot(pn?x.c.cost/pn:x.c.cost,pn?x.c.saleVat/pn:x.c.saleVat,pn||g.u==='adet'?'adet':g.u)+(multi?'<small>'+(allSame?'aynı fiyat':(isBest?'En ucuz':(diff>=1?'+%'+diff:'aynı')))+'</small>':'')+'</div></div>';
     }).join('')+'</div>';
   }).join('');
 }
@@ -1703,6 +1703,7 @@ async function doLookup(code){
     if(!S.scan||S.scan.code!==code) return;
     if(f) f.e=await mergeLinked(f.key,f.e);
     if(!S.scan||S.scan.code!==code) return;
+    S.scanQty=1;
     S.scan=f?{status:'found',code,key:f.key,cat:f.e}:{status:'none',code};
     const own=ownOf(code);
     pushHist(code,f?f.e.n:(own?own.name:''));
@@ -1812,7 +1813,7 @@ function scanHTML(){
     +'<div class="or"><span>× '+fmtNum(r2(1+gm()/100))+' (kâr %'+fmtNum(gm())+')</span><b>'+fmtMoney(top.sale)+'</b></div>'
     +'<div class="or our"><span>× '+fmtNum(r2(1+top.v/100))+' (KDV %'+fmtNum(top.v)+') = satış fiyatı</span><b>'+fmtMoney(top.saleVat)+'</b></div></div>'
     +'<div class="ourmeta">'+(g0.u==='adet'?'Adet':esc(g0.u))+' başına · en ucuz geliş: <b>'+esc(topSp.n)+'</b></div>':'';
-  return '<div class="card res">'+imgTag(sc.key||sc.code)+'<div class="name" style="white-space:normal">'+esc(e.n)+'</div><div class="meta">Barkod '+esc(sc.code)+(e.m?' · '+esc(e.m):'')+'</div>'+photoBtns(sc.key||sc.code)+ownHTML+ourHTML+cmpHTML(qs)+(qs.length>1?'<div class="sec" style="margin-top:14px">Firma firma ayrıntı</div>':'')+'<div style="margin-top:6px">'+rows+'</div>'+simHTML(sc)+'</div>';
+  return '<div class="card res">'+imgTag(sc.key||sc.code)+'<div class="name" style="white-space:normal">'+esc(e.n)+'</div><div class="meta">Barkod '+esc(sc.code)+(e.m?' · '+esc(e.m):'')+'</div>'+photoBtns(sc.key||sc.code)+ownHTML+ourHTML+qtyBox()+cmpHTML(qs)+(qs.length>1?'<div class="sec" style="margin-top:14px">Firma firma ayrıntı</div>':'')+'<div style="margin-top:6px">'+rows+'</div>'+simHTML(sc)+'</div>';
 }
 
 /* --- aynı ürün, farklı barkod: bağlantılar (katalogdaki e.l + çalışanların kaydettiği links/<barkod>) --- */
@@ -1886,6 +1887,12 @@ function packN(q,name){
   const k=m?Number(m[1]):0;
   return k>1&&k<=10000?k:0;
 }
+
+/* adet girip toplam görme */
+function qtyLine(c,sv,u){ const n=Math.max(1,Number(S.scanQty)||1); return n>1?fmtNum(n)+' '+u+': satış '+fmtMoney(r2(sv*n))+' · geliş '+fmtMoney(r2(c*n)):''; }
+function qtyTot(c,sv,u){ return '<small class="qtot" data-c="'+c+'" data-s="'+sv+'" data-u="'+esc(u)+'" style="display:block;color:var(--accent,#0a6);font-weight:600">'+esc(qtyLine(c,sv,u))+'</small>'; }
+function qtyBox(){ return '<div class="calc" style="display:flex;align-items:center;gap:8px;margin-top:10px"><b>Kaç adet?</b><input type="number" min="1" step="1" inputmode="numeric" data-in="scanQty" value="'+(Math.max(1,Number(S.scanQty)||1))+'" style="width:90px;font-size:18px;padding:6px"><span class="hint" style="padding:0">toplam fiyat her firmanın altında yazar</span></div>'; }
+INP.scanQty=t=>{ S.scanQty=Math.max(1,Math.floor(Number(t.value)||1)); document.querySelectorAll('.qtot').forEach(el=>{ el.textContent=qtyLine(Number(el.dataset.c),Number(el.dataset.s),el.dataset.u); }); };
 function refreshScan(){
   const o=$('#scanOut'); if(o) o.innerHTML=scanHTML();
   const h=$('#scanHist'); if(h) h.innerHTML=histHTML();
